@@ -75,10 +75,10 @@ class SpaceInvadersEnv(gym.Env):
         prev_lives = self.game.lives
         prev_wave = self.game.wave
         prev_aliens = sum(1 for a in self.game.aliens if a.active)
+        prev_ufos = self.game.ufos_destroyed
         prev_x = self.game.player_x
         can_shoot_before = self.game.time_since_last_shoot >= self.game.shoot_cooldown
 
-        # Check alignment before moving/shooting for clean shaping
         aligned_before = any(
             a.active and abs(a.x - prev_x) < 0.8 for a in self.game.aliens
         )
@@ -112,11 +112,17 @@ class SpaceInvadersEnv(gym.Env):
 
         reward += 1.0 * aliens_killed
 
+        if self.game.ufos_destroyed > prev_ufos:
+            reward += 3.0
+
         if self.game.lives < prev_lives:
             reward -= 10.0
         elif self.game.score < prev_score:
             # Diving alien reached bottom (-10 game points)
             reward -= 1.0
+        elif not wave_cleared and aliens_killed == 0 and self.game.score > prev_score:
+            # Reward armor damage or laser interception cleanly
+            reward += 0.3
 
         # Small dense guidance
         if invalid_action:
@@ -124,10 +130,16 @@ class SpaceInvadersEnv(gym.Env):
         if action == ACTION_SHOOT and can_shoot_before and aligned_before:
             reward += 0.05
 
-        # Penalize standing directly under a low diving alien
+        # Penalize standing directly under a low diving alien or enemy laser
         for alien in self.game.aliens:
             if alien.active and alien.is_diving and alien.y < 4.5:
                 if abs(alien.x - self.game.player_x) < 0.85:
+                    reward -= 0.05
+                    break
+
+        for elaser in self.game.enemy_lasers:
+            if elaser.active and elaser.y < 3.5:
+                if abs(elaser.x - self.game.player_x) < 0.75:
                     reward -= 0.05
                     break
 
@@ -145,5 +157,6 @@ class SpaceInvadersEnv(gym.Env):
             "waves_cleared": self.game.wave - 1,
             "lives": self.game.lives,
             "lives_lost": 3 - self.game.lives,
+            "ufos_destroyed": self.game.ufos_destroyed,
             "steps": self.steps,
         }

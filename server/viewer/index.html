@@ -9,19 +9,47 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
-    <div id="game-container" class="stats-panel" style="max-width: 500px; margin: 40px auto; padding: 25px;">
-        <h1 class="game-title" style="font-size: 2.2rem; text-align: center; margin-bottom: 20px; color: var(--nord8);">Space Invaders</h1>
-        <div id="status-bar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; font-weight: 600;">
-            <span>Score: <span id="score" style="color: var(--nord8);">0</span></span>
-            <span>Lives: <span id="lives" style="color: var(--nord11);">3</span></span>
-            <span>Wave: <span id="wave" style="color: var(--nord14);">1</span></span>
-            <span>Max Score: <span id="high_score" style="color: var(--nord13);">0</span></span>
-            <span>Status: <span id="status" class="badge badge-lobby">LOBBY</span></span>
+    <div id="game-container" class="stats-panel">
+        <h1 class="game-title">Space Invaders</h1>
+
+        <div id="mode-bar" role="group" aria-label="Controller Mode">
+            <button class="mode-btn active" data-mode="human">Human</button>
+            <button class="mode-btn" data-mode="dummy">Dummy</button>
+            <button class="mode-btn" data-mode="scripted">Scripted</button>
+            <button class="mode-btn" data-mode="ppo">PPO</button>
         </div>
-        <canvas id="game-canvas" class="game-viewport" width="440" height="440" style="display: block; margin: 0 auto 20px;"></canvas>
-        <div id="controls" style="display: flex; gap: 15px; justify-content: center;">
-            <button id="start-btn" class="btn btn-primary" style="padding: 10px 24px;">Start</button>
-            <button id="reset-btn" class="btn btn-danger" style="padding: 10px 24px;">Reset</button>
+
+        <div id="agent-bar">
+            <span>WS Agent: <strong id="active-agent">None</strong></span>
+            <span id="ws-badge" class="badge badge-lobby">DISCONNECTED</span>
+        </div>
+        <div id="mode-notice" class="notice-banner" hidden></div>
+
+        <div id="status-bar">
+            <span>Score: <span id="score">0</span></span>
+            <span>Lives: <span id="lives">3</span></span>
+            <span>Wave: <span id="wave">1</span></span>
+            <span>Max: <span id="high_score">0</span></span>
+            <span><span id="status" class="badge badge-lobby">LOBBY</span></span>
+        </div>
+
+        <canvas id="game-canvas" class="game-viewport" width="440" height="440"></canvas>
+
+        <div id="controls">
+            <button id="start-btn" class="btn btn-primary">Start</button>
+            <button id="pause-btn" class="btn btn-secondary">Pause</button>
+            <button id="reset-btn" class="btn btn-danger">Reset</button>
+        </div>
+
+        <div id="legend-bar">
+            <span class="legend-item"><span class="dot dot-normal"></span>Normal (10)</span>
+            <span class="legend-item"><span class="dot dot-laser"></span>Enemy Fire (W3+)</span>
+            <span class="legend-item"><span class="dot dot-armored"></span>Armored 2HP (W5+)</span>
+            <span class="legend-item"><span class="dot dot-fast"></span>Fast 1.5x (W7+)</span>
+            <span class="legend-item"><span class="dot dot-ufo"></span>UFO (+75)</span>
+        </div>
+        <div id="controls-hint">
+            Human Controls (WebSocket Agent): <kbd>A</kbd> / <kbd>←</kbd> Left · <kbd>D</kbd> / <kbd>→</kbd> Right · <kbd>Space</kbd> Shoot
         </div>
     </div>
     <script type="module" src="script.js"></script>
