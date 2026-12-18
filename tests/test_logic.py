@@ -5,8 +5,7 @@ __status__ = "Development"
 
 import unittest
 
-from agents.features import LEGACY_OBS_DIM, OBS_DIM, extract_features, extract_legacy_features
-from agents.scripted_agent import select_scripted_action
+from agents.ppo_agent import OBS_DIM, extract_features
 from server.logic import UFO, UFO_BONUS_SCORE, EnemyLaser, Laser, SpaceInvaders
 
 
@@ -341,16 +340,10 @@ class TestSpaceInvadersLogic(unittest.TestCase):
 
     def test_feature_dimensions_and_bounds(self):
         self.assertEqual(OBS_DIM, 63)
-        self.assertEqual(LEGACY_OBS_DIM, 44)
         state = self.game.get_state()
         feats = extract_features(state)
-        legacy = extract_legacy_features(state)
         self.assertEqual(feats.shape, (63,))
-        self.assertEqual(legacy.shape, (44,))
         self.assertTrue((feats >= -1.0).all() and (feats <= 1.0).all())
-
-        action_id = select_scripted_action(state)
-        self.assertIn(action_id, (0, 1, 2, 3))
 
     def test_difficulty_scaling(self):
         self.game.score = 200

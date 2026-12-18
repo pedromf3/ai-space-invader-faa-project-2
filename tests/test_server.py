@@ -8,12 +8,10 @@ import contextlib
 import socket
 import unittest
 from pathlib import Path
-from typing import Any
 
 from agents.base_agent import BaseAgent
 from agents.dummy_agent import DummyAgent
 from agents.ppo_agent import PPOAgent
-from agents.scripted_agent import ScriptedAgent
 from server.server import VALID_MODES, VIEWER_DIR, SpaceInvadersGameServer, parse_args
 
 
@@ -21,20 +19,6 @@ def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
-
-
-class _SlowTestAgent(BaseAgent):
-    """Simulates an agent whose deliberation takes longer than the broadcast interval."""
-
-    def __init__(self, server_uri: str, delay: float = 0.08) -> None:
-        super().__init__(server_uri=server_uri, agent_name="SlowLagTest")
-        self.delay = delay
-        self.processed_frames = 0
-
-    async def deliberate(self) -> dict[str, Any] | None:
-        self.processed_frames += 1
-        await asyncio.sleep(self.delay)
-        return {"action": "shoot"}
 
 
 class TestServer(unittest.TestCase):
@@ -54,7 +38,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(srv.static_dirs, [str(VIEWER_DIR)])
         self.assertTrue((VIEWER_DIR / "index.html").is_file())
         self.assertEqual(srv.get_setup_payload(), {"width": 11, "height": 11})
-        self.assertEqual(VALID_MODES, ("human", "dummy", "scripted", "ppo"))
+        self.assertEqual(VALID_MODES, ("human", "dummy", "ppo"))
 
         state = srv.get_state()
         self.assertEqual(state["selected_mode"], "human")
@@ -89,7 +73,7 @@ class TestServer(unittest.TestCase):
 
         asyncio.run(_run())
 
-    def test_live_websocket_agents_and_lag_draining(self):
+    def test_live_websocket_agents(self):
         from aigf.main import serve_game_instance, stop_game
 
         async def _run():
@@ -100,26 +84,14 @@ class TestServer(unittest.TestCase):
             await asyncio.sleep(0.15)
 
             try:
-                # 1. Test BaseAgent stale-frame dropping under simulated inference lag
-                slow_agent = _SlowTestAgent(uri, delay=0.09)
-                agent_task = asyncio.create_task(slow_agent.run())
-                await asyncio.sleep(0.35)
-                self.assertGreater(slow_agent.processed_frames, 0)
-                self.assertGreater(slow_agent.dropped_stale_frames, 0)
-                agent_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await agent_task
-
-                # 2. Test Dummy, Scripted, and PPO (legacy 44d auto-detect) over live WebSockets
+                # 1. Test Dummy and PPO over live WebSockets using unmodified BaseAgent
                 agents_to_test: list[BaseAgent] = [
                     DummyAgent(server_uri=uri, seed=1),
-                    ScriptedAgent(server_uri=uri),
                 ]
                 model_path = Path("models/best/best_model.zip")
                 if model_path.exists():
                     ppo = PPOAgent(model_path=model_path, server_uri=uri)
-                    self.assertTrue(ppo.is_legacy_model)
-                    self.assertEqual(ppo.agent_name, "PPO Agent (Legacy 44d)")
+                    self.assertEqual(ppo.agent_name, "PPO Agent")
                     agents_to_test.append(ppo)
 
                 for ag in agents_to_test:
@@ -127,13 +99,13 @@ class TestServer(unittest.TestCase):
                     t = asyncio.create_task(ag.run())
                     await asyncio.sleep(0.25)
                     self.assertIsNotNone(srv.player_id)
-                    self.assertEqual(srv.active_agent_name, ag.agent_name)
+                    self.assertEqual(srv.active_agent_name, f"Agent #{srv.player_id}")
                     self.assertEqual(srv.state.name, "RUNNING")
                     t.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await t
 
-                # 3. Test browser-style mode switching spawning Dummy subprocess via server
+                # 2. Test browser-style mode switching spawning Dummy subprocess via server
                 await srv.switch_mode("dummy")
                 for _ in range(30):
                     if srv.player_id is not None:

@@ -14,9 +14,9 @@ from agents.base_agent import BaseAgent
 
 
 class DummyAgent(BaseAgent):
-    def __init__(self, *args: Any, seed: Optional[int] = None, **kwargs: Any) -> None:
-        kwargs.setdefault("agent_name", "Dummy Agent")
-        super().__init__(*args, **kwargs)
+    def __init__(self, server_uri: str = "ws://localhost:8765/ws", seed: Optional[int] = None) -> None:
+        super().__init__(server_uri=server_uri)
+        self.agent_name = "Dummy Agent"
         # seed=None draws from system entropy
         self.rng = np.random.default_rng(seed)
 

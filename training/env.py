@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from agents.features import (
+from agents.ppo_agent import (
     ACTION_EAST,
     ACTION_SHOOT,
     ACTION_WEST,
@@ -17,6 +18,23 @@ from agents.features import (
     extract_features,
 )
 from server.logic import SpaceInvaders
+
+
+@dataclass(frozen=True)
+class RewardConfig:
+    """Configurable reward shaping weights for SpaceInvadersEnv."""
+
+    alien_kill: float = 1.0
+    wave_clear: float = 10.0
+    ufo_kill: float = 3.0
+    armor_or_intercept: float = 0.3
+    life_lost: float = -10.0
+    diver_miss: float = -1.0
+    aligned_shoot: float = 0.05
+    invalid_action: float = -0.01
+    danger_diver: float = -0.05
+    danger_laser: float = -0.05
+    step_penalty: float = -0.001
 
 
 class SpaceInvadersEnv(gym.Env):
@@ -29,12 +47,14 @@ class SpaceInvadersEnv(gym.Env):
         fps: int = 30,
         max_steps: int = 9000,
         seed: int | None = None,
+        reward_config: RewardConfig | None = None,
     ) -> None:
         super().__init__()
         self.fps = fps
         self.dt = 1.0 / float(fps)
         self.max_steps = max_steps
         self._fixed_seed = seed
+        self.reward_config = reward_config or RewardConfig()
 
         self.observation_space = spaces.Box(
             low=-1.0,
@@ -70,6 +90,7 @@ class SpaceInvadersEnv(gym.Env):
 
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         self.steps += 1
+        rc = self.reward_config
 
         prev_score = self.game.score
         prev_lives = self.game.lives
@@ -79,9 +100,13 @@ class SpaceInvadersEnv(gym.Env):
         prev_x = self.game.player_x
         can_shoot_before = self.game.time_since_last_shoot >= self.game.shoot_cooldown
 
-        aligned_before = any(
-            a.active and abs(a.x - prev_x) < 0.8 for a in self.game.aliens
+        aligned_alien = any(a.active and abs(a.x - prev_x) < 0.8 for a in self.game.aliens)
+        aligned_ufo = (
+            self.game.ufo is not None
+            and self.game.ufo.active
+            and abs(self.game.ufo.x - prev_x) < 0.85
         )
+        aligned_before = aligned_alien or aligned_ufo
 
         # Apply action
         invalid_action = False
@@ -101,46 +126,52 @@ class SpaceInvadersEnv(gym.Env):
         self.game.update(self.dt)
 
         # Compute shaped reward
-        reward = 0.0
+        reward = rc.step_penalty
         wave_cleared = self.game.wave > prev_wave
         if wave_cleared:
             aliens_killed = prev_aliens
-            reward += 10.0
+            reward += rc.wave_clear
         else:
             curr_aliens = sum(1 for a in self.game.aliens if a.active)
             aliens_killed = max(0, prev_aliens - curr_aliens)
 
-        reward += 1.0 * aliens_killed
+        reward += rc.alien_kill * aliens_killed
 
-        if self.game.ufos_destroyed > prev_ufos:
-            reward += 3.0
+        ufo_killed = self.game.ufos_destroyed > prev_ufos
+        if ufo_killed:
+            reward += rc.ufo_kill
 
         if self.game.lives < prev_lives:
-            reward -= 10.0
+            reward += rc.life_lost
         elif self.game.score < prev_score:
             # Diving alien reached bottom (-10 game points)
-            reward -= 1.0
-        elif not wave_cleared and aliens_killed == 0 and self.game.score > prev_score:
-            # Reward armor damage or laser interception cleanly
-            reward += 0.3
+            reward += rc.diver_miss
+        elif (
+            not wave_cleared
+            and aliens_killed == 0
+            and not ufo_killed
+            and self.game.score > prev_score
+        ):
+            # Reward armor damage (+10) or laser interception (+5) cleanly
+            reward += rc.armor_or_intercept
 
         # Small dense guidance
         if invalid_action:
-            reward -= 0.01
+            reward += rc.invalid_action
         if action == ACTION_SHOOT and can_shoot_before and aligned_before:
-            reward += 0.05
+            reward += rc.aligned_shoot
 
         # Penalize standing directly under a low diving alien or enemy laser
         for alien in self.game.aliens:
             if alien.active and alien.is_diving and alien.y < 4.5:
                 if abs(alien.x - self.game.player_x) < 0.85:
-                    reward -= 0.05
+                    reward += rc.danger_diver
                     break
 
         for elaser in self.game.enemy_lasers:
             if elaser.active and elaser.y < 3.5:
                 if abs(elaser.x - self.game.player_x) < 0.75:
-                    reward -= 0.05
+                    reward += rc.danger_laser
                     break
 
         terminated = self.game.game_over

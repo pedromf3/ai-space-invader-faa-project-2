@@ -26,10 +26,9 @@ DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 8765
 DEFAULT_FPS = 30
 
-VALID_MODES = ("human", "dummy", "scripted", "ppo")
+VALID_MODES = ("human", "dummy", "ppo")
 AGENT_MODULES = {
     "dummy": "agents.dummy_agent",
-    "scripted": "agents.scripted_agent",
     "ppo": "agents.ppo_agent",
 }
 
@@ -154,6 +153,10 @@ class SpaceInvadersGameServer(interface.GameInterface):
         name = data.get("name")
         if isinstance(name, str) and name.strip():
             self.active_agent_name = name.strip()
+        elif self._agent_proc is not None and self.selected_mode == "dummy":
+            self.active_agent_name = "Dummy Agent"
+        elif self._agent_proc is not None and self.selected_mode == "ppo":
+            self.active_agent_name = "PPO Agent"
         else:
             self.active_agent_name = f"Agent #{player_id}"
 

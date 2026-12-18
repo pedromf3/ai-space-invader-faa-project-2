@@ -9,6 +9,15 @@ dependencies = [
     "numpy>=2.4.6",
     "websockets",
 ]
+
+[project.optional-dependencies]
+train = [
+    "gymnasium>=1.0.0",
+    "stable-baselines3>=2.4.0",
+    "torch>=2.5.0",
+    "matplotlib>=3.9.0",
+    "tensorboard>=2.18.0",
+]
 license = {text = "MIT"}
 authors = [
     {name = "Mário Antunes", email = "mario.antunes@ua.pt"}

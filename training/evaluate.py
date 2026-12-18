@@ -1,18 +1,26 @@
-"""Evaluate Dummy, Scripted, and PPO agents across fixed test seeds and generate plots."""
+"""Evaluate Dummy and PPO agents across fixed test seeds and generate plots."""
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 from pathlib import Path
 from typing import Callable
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
 import numpy as np
 from stable_baselines3 import PPO
 
-from agents.features import ACTION_EAST, ACTION_IDLE, ACTION_SHOOT, ACTION_WEST, extract_features
-from agents.scripted_agent import select_scripted_action
+from agents.ppo_agent import (
+    ACTION_EAST,
+    ACTION_IDLE,
+    ACTION_SHOOT,
+    ACTION_WEST,
+    extract_features,
+    load_ppo_model,
+)
 from server.logic import SpaceInvaders
 
 
@@ -44,6 +52,7 @@ def run_episode(
         "score": int(game.score),
         "waves_cleared": int(game.wave - 1),
         "lives_lost": int(3 - game.lives),
+        "ufos_destroyed": int(game.ufos_destroyed),
     }
 
 
@@ -77,10 +86,34 @@ def make_ppo_policy(model: PPO) -> Callable[[dict], int]:
 def summarize(values: list[int]) -> str:
     arr = np.asarray(values, dtype=float)
     q25, q75 = np.percentile(arr, [25, 75])
-    return f"{arr.mean():.1f} ± {arr.std(ddof=1):.1f} (med {np.median(arr):.1f}, IQR {q75 - q25:.1f})"
+    std = arr.std(ddof=1) if len(arr) > 1 else 0.0
+    return f"{arr.mean():.1f} ± {std:.1f} (med {np.median(arr):.1f}, IQR {q75 - q25:.1f})"
 
 
-def plot_learning_curve(log_path: Path, out_path: Path) -> None:
+def _detect_finetune_step(model_path: Path) -> int | None:
+    """Looks up phase_2_finetune.start_timestep from train_config.json if available."""
+    candidates = [
+        model_path.parent.parent / "train_config.json",
+        model_path.parent / "train_config.json",
+        Path("models/train_config.json"),
+    ]
+    for cfg_path in candidates:
+        if cfg_path.is_file():
+            try:
+                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+                step = cfg.get("phase_2_finetune", {}).get("start_timestep")
+                if isinstance(step, int) and step > 0:
+                    return step
+            except Exception:
+                continue
+    return None
+
+
+def plot_learning_curve(
+    log_path: Path,
+    out_path: Path,
+    finetune_step: int | None = None,
+) -> None:
     if not log_path.exists():
         print(f"Skipping learning curve: {log_path} not found.")
         return
@@ -103,14 +136,28 @@ def plot_learning_curve(log_path: Path, out_path: Path) -> None:
     smooth_sc = np.convolve(sc, kernel, mode="valid")
     smooth_ts = ts[window - 1:]
 
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.plot(ts, sc, alpha=0.2, color="#1f77b4", label="Episode Score")
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    ax.plot(ts, sc, alpha=0.18, color="#1f77b4", label="Episode Score")
     ax.plot(smooth_ts, smooth_sc, color="#1f77b4", linewidth=2.2, label=f"Moving Average (w={window})")
+
+    if finetune_step is not None and ts.min() < finetune_step < ts.max():
+        ax.axvspan(finetune_step, ts.max(), color="#ff7f0e", alpha=0.06, label="Phase 2: Fine-tuning (lr=1e-4)")
+        ax.axvline(
+            finetune_step,
+            color="#d62728",
+            linestyle="--",
+            linewidth=1.8,
+            label=f"Fine-tuning start ({finetune_step / 1e6:.2f}M)",
+        )
+
+    if ts.max() >= 1_000_000:
+        ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda x, _pos: f"{x / 1e6:.1f}M" if x > 0 else "0"))
+
     ax.set_title("PPO Learning Curve (Training Score over Timesteps)")
     ax.set_xlabel("Environment Timesteps")
     ax.set_ylabel("Episode Score")
     ax.grid(True, linestyle="--", alpha=0.4)
-    ax.legend()
+    ax.legend(loc="upper left")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -125,7 +172,7 @@ def plot_baseline_comparison(results: dict[str, list[dict[str, int]]], out_path:
     ]
 
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.5))
-    colors = ["#7f7f7f", "#ff7f0e", "#2ca02c"]
+    colors = ["#7f7f7f", "#2ca02c"]
 
     for ax, (key, title) in zip(axes, metrics):
         data = [[r[key] for r in results[name]] for name in names]
@@ -147,6 +194,7 @@ def evaluate(
     model_path: Path = Path("models/best/best_model.zip"),
     log_path: Path = Path("reports/training_log.csv"),
     out_dir: Path = Path("reports/figures"),
+    finetune_step: int | None = None,
 ) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     test_seeds = list(range(num_seeds))
@@ -156,10 +204,9 @@ def evaluate(
 
     agents: dict[str, Callable[[int], Callable[[dict], int]]] = {
         "Dummy": lambda s: make_dummy_policy(s),
-        "Scripted": lambda _s: select_scripted_action,
     }
     if model_path.exists():
-        ppo_model = PPO.load(str(model_path), device="cpu")
+        ppo_model = load_ppo_model(model_path, device="cpu")
         agents["PPO"] = lambda _s: make_ppo_policy(ppo_model)
     else:
         print(f"Warning: PPO model not found at {model_path}; evaluating baselines only.")
@@ -171,15 +218,17 @@ def evaluate(
             results[name].append(ep)
 
     print(f"\n### Evaluation Results ({num_seeds} test seeds: 0..{num_seeds - 1})\n")
-    print("| Agent | Score | Waves Cleared | Lives Lost |")
-    print("|---|---|---|---|")
+    print("| Agent | Score | Waves Cleared | Lives Lost | UFOs |")
+    print("|---|---|---|---|---|")
     for name, eps in results.items():
         s_str = summarize([e["score"] for e in eps])
         w_str = summarize([e["waves_cleared"] for e in eps])
         l_str = summarize([e["lives_lost"] for e in eps])
-        print(f"| {name} | {s_str} | {w_str} | {l_str} |")
+        u_str = summarize([e["ufos_destroyed"] for e in eps])
+        print(f"| {name} | {s_str} | {w_str} | {l_str} | {u_str} |")
 
-    plot_learning_curve(log_path, out_dir / "learning_curve.png")
+    resolved_finetune = finetune_step if finetune_step is not None else _detect_finetune_step(model_path)
+    plot_learning_curve(log_path, out_dir / "learning_curve.png", finetune_step=resolved_finetune)
     plot_baseline_comparison(results, out_dir / "baseline_comparison.png")
     print(f"\nSaved plots to {out_dir}/")
 
@@ -190,6 +239,12 @@ if __name__ == "__main__":
     parser.add_argument("--model", "-m", type=Path, default=Path("models/best/best_model.zip"))
     parser.add_argument("--log", type=Path, default=Path("reports/training_log.csv"))
     parser.add_argument("--out-dir", type=Path, default=Path("reports/figures"))
+    parser.add_argument(
+        "--finetune-step",
+        type=int,
+        default=None,
+        help="Optional timestep to mark fine-tuning start on learning curve (auto-detected from train_config.json)",
+    )
     args = parser.parse_args()
 
     evaluate(
@@ -197,5 +252,6 @@ if __name__ == "__main__":
         model_path=args.model,
         log_path=args.log,
         out_dir=args.out_dir,
+        finetune_step=args.finetune_step,
     )
 
