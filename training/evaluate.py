@@ -136,15 +136,15 @@ def plot_learning_curve(
     smooth_sc = np.convolve(sc, kernel, mode="valid")
     smooth_ts = ts[window - 1:]
 
-    fig, ax = plt.subplots(figsize=(9, 4.8))
-    ax.plot(ts, sc, alpha=0.18, color="#1f77b4", label="Episode Score")
-    ax.plot(smooth_ts, smooth_sc, color="#1f77b4", linewidth=2.2, label=f"Moving Average (w={window})")
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    ax.plot(ts, sc, alpha=0.20, color="#e07e00", label="Episode Score")
+    ax.plot(smooth_ts, smooth_sc, color="#e07e00", linewidth=2.3, label=f"Moving Average (w={window})")
 
     if finetune_step is not None and ts.min() < finetune_step < ts.max():
-        ax.axvspan(finetune_step, ts.max(), color="#ff7f0e", alpha=0.06, label="Phase 2: Fine-tuning (lr=1e-4)")
+        ax.axvspan(finetune_step, ts.max(), color="#e07e00", alpha=0.07, label="Phase 2: Fine-tuning (lr=1e-4)")
         ax.axvline(
             finetune_step,
-            color="#d62728",
+            color="#b3391e",
             linestyle="--",
             linewidth=1.8,
             label=f"Fine-tuning start ({finetune_step / 1e6:.2f}M)",
@@ -153,11 +153,13 @@ def plot_learning_curve(
     if ts.max() >= 1_000_000:
         ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda x, _pos: f"{x / 1e6:.1f}M" if x > 0 else "0"))
 
-    ax.set_title("PPO Learning Curve (Training Score over Timesteps)")
+    ax.set_title("PPO Training Learning Curve (Episode Score)", fontweight="bold")
     ax.set_xlabel("Environment Timesteps")
     ax.set_ylabel("Episode Score")
-    ax.grid(True, linestyle="--", alpha=0.4)
-    ax.legend(loc="upper left")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend(loc="upper left", frameon=True, framealpha=0.92)
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
