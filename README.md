@@ -18,7 +18,7 @@ After playing several runs on the base template, the game was extended with rich
 
 ---
 
-## Game Overview & Modifications From the Original Template
+## Game Overview and Modifications From the Original Template
 
 In the professor's original template:
 - Every invader was a single-HP normal alien (`10` pts), starting with 2 rows (`10` aliens) and expanding to 3 rows (`15` aliens) from Wave 3.
@@ -26,12 +26,12 @@ In the professor's original template:
 - Agents were started manually from the terminal (`Dummy` or `Manual`).
 
 To create a deeper tactical challenge for both human players and learning agents, this fork introduces:
-1. **Progressive squad & dive scaling:** Squads grow gradually from `6` aliens (Wave 1) up to `20` aliens (`4 × 5` at Wave 10+), with dive speeds scaling from `6.5` to `13.0` and dive cooldowns from `3.4 s` down to `1.3 s`.
+1. **Progressive squad and dive scaling:** Squads grow gradually from `6` aliens (Wave 1) up to `20` aliens (`4 × 5` at Wave 10+), with dive speeds scaling from `6.5` to `13.0` and dive cooldowns from `3.4 s` down to `1.3 s`.
 2. **Enemy plasma fire (Wave 3+):** Formation aliens fire downward plasma bolts (`1` to `3` concurrent bolts), which can also be intercepted mid-air by player lasers (`+5` bonus points).
 3. **Enemy archetypes:**
    - **Normal:** 1 HP, `1.0x` speed (`+10` pts).
    - **Armored (Wave 5+):** 2 HP, `0.9x` speed (`+10` on armor break, `+20` on kill).
-   - **Fast (Wave 7+):** 1 HP, `1.5x` formation & dive speed (`+20` pts).
+   - **Fast (Wave 7+):** 1 HP, `1.5x` formation and dive speed (`+20` pts).
 4. **Coordinated burst double-dives (Wave 10+):** Rapid second diver launched `0.18–0.42 s` after the first, preferring the opposite side for pincer pressure.
 5. **Mystery UFO:** Crosses the top at most once every 2 waves (Waves 2, 4, 6, …) for `+75` bonus points, preventing wave-stalling/farming.
 6. **Direct WebSocket controller selection on the server:**
@@ -58,7 +58,7 @@ To create a deeper tactical challenge for both human players and learning agents
   - **Player (`4`):** normalized `player_x`, `can_shoot`, `can_west`, `can_east`.
   - **Top 3 diving aliens (`18`):** sorted by lowest `y`: relative `dx`, normalized `dy`, `is_homing` (`y > 3.0`), `in_danger` (`|dx| < 0.85`), normalized `speed_mult`, and `hp`.
   - **Top 3 incoming enemy lasers (`9`):** sorted by lowest `y`: relative `dx`, normalized `dy`, and `in_danger` (`|dx| < 0.75` and `y < 4.5`).
-  - **Target & UFO (`6`):** horizontally closest alien (`dx`, `dy`, `aligned`) and Mystery UFO (`active`, `dx`, `vx`).
+  - **Target and UFO (`6`):** horizontally closest alien (`dx`, `dy`, `aligned`) and Mystery UFO (`active`, `dx`, `vx`).
   - **Wave (`1`):** `min(1.0, wave / 10.0)`.
   - **Column maps (`22`):** 11-column alien occupancy + 11-column combined threat urgency (divers and plasma bolts).
   - **Global context (`3`):** normalized active alien count, remaining lives, and active player lasers.
@@ -79,8 +79,8 @@ $$L^{\text{CLIP}}(\theta) = \hat{\mathbb{E}}_t\left[\min\Big(r_t(\theta)\hat{A}_
 - Discrete action space of 4 outputs: `0` (`idle` / `None`), `1` (`move WEST`), `2` (`move EAST`), and `3` (`shoot`).
 - On every state received by the `BaseAgent`, the agent selects the action deterministically via $\arg\max_a \pi_\theta(a \mid s_t)$ over the actor logits and sends the corresponding JSON command over WebSocket.
 
-### 5. Parameters, Two-Phase Training & Validation
-- **Environment & seed separation:** Trained headless across `12` parallel environments (`SubprocVecEnv`, `fps = 30`, `max_steps = 9000`) with reproducible, separated seeds:
+### 5. Parameters, Two-Phase Training and Validation
+- **Environment and seed separation:** Trained headless across `12` parallel environments (`SubprocVecEnv`, `fps = 30`, `max_steps = 9000`) with reproducible, separated seeds:
   - **Training:** The `12` parallel environment RNGs are seeded with `base_seed + rank` (`1000–1011` for `--seed 1000`). On every episode reset, each environment draws a fresh random game seed uniformly from `[0, 2³¹ − 1)` (over `2.14` billion possible values), ensuring every episode is different while keeping the full run reproducible.
   - **Validation:** `EvalCallback` evaluates every `25k` steps on `10` fixed seeds (`9990–9999`) to select `models/best/best_model.zip`.
   - **Final testing:** `30` fixed test seeds (`0–29`), separated from both the environment RNG seeds (`1000–1011`) and the validation seeds (`9990–9999`), with negligible probability of colliding with any random episode seed drawn from `[0, 2³¹ − 1)`.
@@ -101,7 +101,7 @@ $$\alpha(p) = \alpha_0 \cdot \big(0.1 + 0.9 \cdot p\big)$$
   1. **Phase 1 - Base Training (`0 → 2.5M` steps):** `lr = 3e-4 → 3e-5`, `ent_coef = 0.01`. The agent learned core dodging, aiming, and multi-wave progression, reaching its best validation checkpoint at **`2,074,668` steps** (`eval_mean_reward = 393.75`).
   2. **Phase 2 - Fine-Tuning (`2.07M → 5.08M`, `+3.0M` steps):** Resumed from the Phase 1 best checkpoint (`2,074,668`) with a lower learning rate (`lr = 1e-4 → 1e-5`) and reduced exploration (`ent_coef = 0.005`) to refine high-wave play (`Wave 10+` burst double-dives and plasma fire). Reached its best validation checkpoint at **`4,974,204` steps** (`eval_mean_reward = 433.68`), saved as `models/best/best_model.zip`.
 
-#### Training Progression (Score & Waves Cleared)
+#### Training Progression (Score and Waves Cleared)
 
 ![PPO Training Learning Curve](reports/figures/learning_curve.png)
 *Figure 1: Training episode score and moving average (`w = 41`) from `0` to `5.08M` timesteps. Phase 1 climbs rapidly to `~3,500` points; starting Phase 2 fine-tuning at `2.07M` (`lr = 1e-4`) pushes the moving average steadily toward `~5,000` points.*
@@ -109,7 +109,7 @@ $$\alpha(p) = \alpha_0 \cdot \big(0.1 + 0.9 \cdot p\big)$$
 ![PPO Training Waves Cleared](reports/figures/training_waves.png)
 *Figure 2: Waves cleared per training episode across both phases. After mastering Waves 1–10 in the first `1.0M` steps, fine-tuning consistently lifts late-training runs to `16–17+` waves within the `9,000`-step episode cap.*
 
-#### Validation During Training & Optimization Diagnostics
+#### Validation During Training and Optimization Diagnostics
 
 ![Validation Mean Reward Across Training](reports/figures/validation_reward.png)
 *Figure 3: Deterministic validation mean reward (`±1 std`) across the 10 fixed validation seeds (`9990–9999`), evaluated every `25k` steps. Fine-tuning lifts the best validation checkpoint from `393.8` (`2.07M`) to **`433.7`** at **`4.97M` steps**.*
@@ -122,7 +122,7 @@ $$\alpha(p) = \alpha_0 \cdot \big(0.1 + 0.9 \cdot p\big)$$
 
 ---
 
-## 6. Results & Conclusions
+## 6. Results and Conclusions
 
 ### 6.1 Live Real-Time Evaluation (Seeds `0–9`: Human vs. Dummy vs. PPO)
 Each controller was tested live in real time via the WebSocket server on the exact same 10 unseen seeds (`0–9`), playing until Game Over (no step cap):
@@ -168,21 +168,21 @@ To measure generalization with larger sample size, `training/evaluate.py` was ru
 ---
 
 ## 7. Limitations and Future Work
-- **Engineered features & reward shaping:** Performance relies on the 63-dim feature representation and tuned `RewardConfig` rather than end-to-end learning from raw pixels. It would be good to make a version using the image to compare with this one.
+- **Engineered features and reward shaping:** Performance relies on the 63-dim feature representation and tuned `RewardConfig` rather than end-to-end learning from raw pixels. It would be good to make a version using the image to compare with this one.
 - **Opportunistic UFO targeting:** Because survival dominates the reward signal, the agent shoots the Mystery UFO opportunistically rather than chasing it aggressively under diving threats.
 - **Future work:** Add short **frame stacking** (`3–4` frames) or a recurrent policy (`RecurrentPPO` / LSTM) to capture enemy trajectories directly, and explore **Wave 10+ curriculum training** to extend late-game survival past Wave 35.
 
 ---
 
-## 8. AI Assistance Disclosure
+## 8. Use of AI
 An AI coding assistant (**Antigravity / Gemini**) was used as a development partner throughout this project, guided by the author's instructions and design decisions:
 - **Game adaptation and ideation:** Helped organize ideas and implement the expanded game mechanics (enemy archetypes, plasma fire, double-dives, UFO wave cap, and WebSocket mode switching) on top of the professor's base template.
 - **Agent modeling and training pipeline:** Assisted in designing the 63-dim feature vector, Gymnasium environment (`RewardConfig`), two-phase PPO + MLP training setup, and pure-NumPy inference optimization.
-- **Reporting & visualization:** Helped generate the evaluation/diagnostic plots and helped organize and write this report.
+- **Reporting and visualization:** Helped generate the evaluation/diagnostic plots and helped organize and write this report.
 
 ---
 
-## 9. Setup & Running the Project
+## 9. Setup and Running the Project
 
 ### 1. Prerequisites
 - **Python 3.10+** installed on your host.
@@ -234,12 +234,12 @@ python3 -m agents.dummy_agent [--seed N] [--uri ws://localhost:8765/ws]
 python3 -m agents.manual_agent
 ```
 
-### 7. Train & Fine-Tune the PPO Agent
+### 7. Train and Fine-Tune the PPO Agent
 ```bash
 # Phase 1: Base training (2.5M steps, 12 parallel environments)
 python3 -m training.train_ppo --timesteps 2500000 --n-envs 12
 
-# Phase 2: Fine-tuning from the Phase 1 best checkpoint (+3M steps, lower LR & entropy)
+# Phase 2: Fine-tuning from the Phase 1 best checkpoint (+3M steps, lower LR and entropy)
 python3 -m training.train_ppo \
   --resume models/best/best_model.zip \
   --timesteps 3000000 \
@@ -259,7 +259,7 @@ tensorboard --logdir reports/tb
 ```
 Open **`http://localhost:6006/`** in your browser to watch `game/mean_score`, `game/mean_waves_cleared`, `eval/mean_reward`, `train/explained_variance`, `train/entropy_loss`, and `train/approx_kl` live. Static PNG exports of all 18 TensorBoard scalar curves are also available in `reports/figures/tensorboard/`.
 
-### 9. Evaluate & Run Tests
+### 9. Evaluate and Run Tests
 ```bash
 # Evaluate Dummy vs PPO across 30 unseen test seeds (0..29) and regenerate plots
 python3 -m training.evaluate --seeds 30 --model models/best/best_model.zip
@@ -272,5 +272,5 @@ python3 -m unittest discover -s tests -v
 - `server/`: Game logic (`logic.py`), WebSocket server (`server.py`), and Canvas viewer (`viewer/`).
 - `agents/`: `base_agent.py`, `ppo_agent.py` (63-dim features + fast NumPy inference), `dummy_agent.py`, and `manual_agent.py`.
 - `training/`: Headless Gymnasium environment (`env.py`), PPO + MLP trainer (`train_ppo.py`), and evaluator (`evaluate.py`).
-- `models/` & `reports/`: Best trained model (`models/best/best_model.zip`), training config (`models/train_config.json`), TensorBoard logs (`reports/tb/`), report figures (`reports/figures/`), and all 18 exported TensorBoard scalar PNGs (`reports/figures/tensorboard/`).
+- `models/` and `reports/`: Best trained model (`models/best/best_model.zip`), training config (`models/train_config.json`), TensorBoard logs (`reports/tb/`), report figures (`reports/figures/`), and all 18 exported TensorBoard scalar PNGs (`reports/figures/tensorboard/`).
 - `tests/`: Unit test suite (`test_logic.py`, `test_server.py`, `test_training.py`).
