@@ -13,8 +13,8 @@ After playing several runs on the base template, the game was extended with rich
 - **Group number:** 20
 - **Course:** Fundamentos de Aprendizagem Automática (FAA)
 - **Academic Year / Date:** 2026/2027 (December 2026)
-- **Topic:** Space Invaders Agent
-- **Project in one line:** An autonomous PPO + MLP reinforcement learning agent trained in two phases to play an extended Space Invaders environment in real time over WebSockets.
+- **Topic/Game:** Space Invaders Agent
+- **Project:** An autonomous PPO + MLP reinforcement learning agent trained in two phases to play Space Invaders in real time over WebSockets.
 
 ---
 
